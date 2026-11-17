@@ -36,9 +36,7 @@ class Policy:
                 if not all(math.isfinite(x) and x >= 0 for x in values):
                     continue
                 d, budget, spend, impressions, clicks, purchases, revenue = values
-                if d != int(d) or not 1 <= d < day or spend > budget + .05:
-                    continue
-                if clicks > impressions or purchases > clicks:
+                if d != int(d) or not 1 <= d < day:
                     continue
                 key = (int(d), raw['creative_id'])
                 row = dict(zip(('day', 'budget', 'spend', 'impressions', 'clicks', 'purchases', 'revenue'), values))
@@ -76,7 +74,7 @@ class Policy:
             return r['revenue']/factor
 
         total_spend = sum(r['spend'] for r in eligible)
-        if total_spend <= 0:
+        if total_spend <= 0 or sum(adjusted(r) for r in eligible) <= 0:
             shares = {cid: 1/n for cid in self.ids}
             info = {cid: {'reason': 'uniform: no usable recent outcomes', 'dollars': budget/n}
                     for cid in self.ids}
@@ -93,7 +91,7 @@ class Policy:
                     first_week.append((self.meta[cid].get('format'),
                                        sum(r['revenue'] for r in week)/spend))
             early_pool = statistics.mean(v for _, v in first_week) if first_week else pooled
-            amounts, caps, info = {}, {}, {}
+            amounts, caps, info, mature_ids = {}, {}, {}, set()
             for cid in self.ids:
                 group = [v for fmt, v in first_week if fmt == self.meta[cid].get('format')]
                 prior = (sum(group)+4*early_pool)/(len(group)+4) if self.use_format else early_pool
@@ -108,6 +106,8 @@ class Policy:
                          r['spend'] < .95*r['budget']]
                 cap = min(hard_cap, max(floor, statistics.median(under)*1.05)) if under else hard_cap
                 immature = not any(day-r['day'] >= 8 and r['spend'] > 0 for r in by[cid])
+                if not immature:
+                    mature_ids.add(cid)
                 lifetime_spend = sum(r['spend'] for r in by[cid])
                 trial = immature and lifetime_spend < 100 and day <= 83
                 if immature:
@@ -115,23 +115,26 @@ class Policy:
                 amounts[cid] = min(cap, max(floor, budget*.01 if trial else floor))
                 caps[cid] = cap
                 info[cid] = {'score': rate, 'prior': prior, 'weighted_spend': spend,
-                             'cap': cap, 'reason': 'cold trial' if trial else 'shrunk mature return'}
+                             'cap': cap, 'reason': 'cold trial' if trial else
+                             ('awaiting mature outcomes' if immature else 'shrunk mature return')}
+            if sum(caps.values()) < budget:
+                for cid in mature_ids:
+                    caps[cid] = hard_cap
+                    info[cid]['cap'] = hard_cap
+                    info[cid]['reason'] += '; delivery estimate relaxed for budget coverage'
+            if sum(caps.values()) < budget-1e-8:
+                # Full allocation and hard concentration take precedence when
+                # sparse input makes the cold taper impossible. Say so explicitly.
+                caps = {cid: budget/n for cid in self.ids}
+                amounts = dict(caps)
+                for cid in self.ids:
+                    info[cid]['cap'] = budget/n
+                    info[cid]['reason'] = 'uniform: insufficient support for cold caps'
             remaining = budget-sum(amounts.values())
             for cid in sorted(self.ids, key=lambda c: (-info[c]['score'], c)):
                 take = min(remaining, max(0, caps[cid]-amounts[cid]))
                 amounts[cid] += take
                 remaining -= take
-            # Estimated delivery limits are soft; hard concentration is preserved.
-            # If all inferred limits bind, spread the remainder evenly by headroom.
-            while remaining > 1e-8:
-                active = [c for c in self.ids if amounts[c] < hard_cap-1e-9]
-                if not active:
-                    break
-                chunk = remaining/len(active)
-                for cid in active:
-                    take = min(chunk, hard_cap-amounts[cid])
-                    amounts[cid] += take
-                    remaining -= take
             shares = {cid: amounts[cid]/budget for cid in self.ids}
             for cid in self.ids:
                 info[cid]['dollars'] = amounts[cid]

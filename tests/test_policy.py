@@ -30,12 +30,12 @@ class PolicyTests(unittest.TestCase):
             self.assert_safe(Policy(creatives(n), 2000, 7).allocate(61, None), n)
 
     def test_retries_skips_and_revised_history(self):
-        h = [row('C00', d) for d in range(30, 60)]
+        h = [row(c, d) for c in ('C00','C01') for d in range(30, 60)]
         p = Policy(creatives(), 2000, 7)
         a = p.allocate(61, h)
         self.assert_safe(a)
         a['C00'] = -10
-        revision = [dict(r, revenue=0) for r in h]
+        revision = [dict(r, revenue=0) if r['creative_id']=='C00' else dict(r) for r in h]
         self.assertNotEqual(a, p.allocate(61, revision))
         self.assertEqual(p.allocate(61, h), p.allocate(61, revision))
         b = p.allocate(65, revision)
@@ -70,6 +70,25 @@ class PolicyTests(unittest.TestCase):
         self.assertGreaterEqual(early['C49'], .01)
         self.assertLessEqual(early['C49'], .02+1e-10)
         self.assertAlmostEqual(late['C49'], .002)
+
+    def test_sparse_caps_and_zero_revenue(self):
+        for day in (61,84):
+            h = [dict(row('C00',day-10),budget=100,spend=1,revenue=2),
+                 dict(row('C00',day-9),budget=100,spend=1,revenue=2)]
+            p = Policy(creatives(),2000,1)
+            out = p.allocate(day,h)
+            self.assert_safe(out)
+            for cid in out:
+                self.assertLessEqual(out[cid]*2000,p.diagnostics[cid]['cap']+1e-8)
+            if day==84:
+                self.assertIn('insufficient support',p.diagnostics['C49']['reason'])
+        h = [row(f'C{i:02}',d,0) for i in range(50) for d in range(30,60)]
+        self.assertEqual(set(Policy(creatives(),2000,1).allocate(61,h).values()),{.02})
+
+    def test_no_unpromised_funnel_or_delivery_identities(self):
+        p = Policy(creatives(),2000,1)
+        h = [dict(row('C00',40),budget=40,spend=50,clicks=1,purchases=5)]
+        self.assertEqual(len(p._rows(61,h)),1)
 
     def test_actual_csv_latency(self):
         with open('data/creatives.csv') as f:
