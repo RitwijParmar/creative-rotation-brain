@@ -1,6 +1,7 @@
 import copy
 import csv
 import math
+import random
 import time
 import unittest
 
@@ -102,6 +103,31 @@ class PolicyTests(unittest.TestCase):
         self.assertLess(elapsed, 10)
         self.assertAlmostEqual(sum(out.values()),1)
         self.assertTrue(all(v>=0 for v in out.values()))
+
+    def test_randomized_guardrails(self):
+        generator=random.Random(53)
+        for case in range(40):
+            n=generator.choice([1,7,50]);day=generator.choice([61,75,84,90])
+            cs=creatives(n)
+            history=[]
+            for _ in range(120):
+                cid=generator.choice(cs)['creative_id']
+                spend=generator.choice([0,1,20,100,500])
+                r=dict(row(cid,generator.randint(day-40,day+2)),spend=spend,
+                       revenue=spend*generator.random()*10)
+                history.append(r)
+            p=Policy(cs,2000,case)
+            shares=p.allocate(day,history)
+            self.assert_safe(shares,n)
+            for cid in shares:
+                if 'cap' in p.diagnostics[cid]:
+                    self.assertLessEqual(shares[cid]*2000,p.diagnostics[cid]['cap']+1e-8)
+
+    def test_default_ignores_format(self):
+        cs=creatives()
+        h=[row(f'C{i:02}',d,50+i) for i in range(40) for d in range(30,60)]
+        changed=[dict(c,format='arbitrary_'+str(i)) for i,c in enumerate(cs)]
+        self.assertEqual(Policy(cs,2000,1).allocate(61,h),Policy(changed,2000,1).allocate(61,h))
 
 
 if __name__ == '__main__':

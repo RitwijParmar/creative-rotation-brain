@@ -52,7 +52,8 @@ class World:
             sigma = config['existing_creative_log_sigma'] if t['served'] else config['new_creative_log_sigma']
             rate = t['base_roas']
             if scenario=='broken_metadata' and not t['served']:
-                rate = sum(v['base_roas'] for v in config['creatives'].values() if not v['served'])/10
+                unserved = [v['base_roas'] for v in config['creatives'].values() if not v['served']]
+                rate = sum(unserved)/len(unserved)
             self.base[cid] = rate*math.exp(rng(seed,'skill',cid=cid).gauss(-sigma*sigma/2,sigma))
         ranked = sorted(self.ids,key=lambda c:(self.base[c],c))
         self.changed = {cid:self.base[other] for cid,other in zip(ranked,reversed(ranked))}
@@ -65,15 +66,15 @@ class World:
             for cid in self.ids:
                 t = cfg['creatives'][cid]
                 sigma = cfg['daily_log_sigma']
-                skill = self.changed[cid] if self.scenario=='skill_reversal' and day>=75 else self.base[cid]
+                skill = self.changed[cid] if self.scenario=='skill_reversal' and day>=cfg['skill_reversal_day'] else self.base[cid]
                 fatigue = cfg['fatigue_per_day'] if self.scenario!='no_capacity_no_fatigue' else 0
-                rate = skill*math.exp(-fatigue*(day-61))*cfg['weekday_multiplier'][(day-1)%7]
+                rate = skill*math.exp(-fatigue*(day-cfg['start_day']))*cfg['weekday_multiplier'][(day-1)%7]
                 rate *= math.exp(rng(self.seed,'market',day,cid).gauss(-sigma*sigma/2,sigma))
                 cap = t['capacity']*math.exp(rng(self.seed,'capacity',day,cid).gauss(0,cfg['capacity_log_sigma']))
                 if self.scenario=='no_capacity_no_fatigue':
-                    cap = 1e9
+                    cap = cfg['unlimited_capacity']
                 if self.scenario=='flat':
-                    rate,cap = cfg['flat_roas'],1e9
+                    rate,cap = cfg['flat_roas'],cfg['unlimited_capacity']
                 # Whole-dollar capacities preserve the <$1 delivery threshold
                 # while making the oracle's continuous greedy fill exact.
                 params[cid] = (rate,max(1,math.floor(cap)))
@@ -82,7 +83,7 @@ class World:
 
     def history(self, day, future_final):
         # Initial call is exactly the reported export, not the final export.
-        progress = min(1,max(0,(day-61)/7))
+        progress = min(1,max(0,(day-self.config['start_day'])/self.config['historical_revision_days']))
         visible = []
         for r in self.reported:
             if r['day'] >= day:
@@ -98,9 +99,10 @@ class World:
                 continue
             age = day-r['day']
             fraction = 1 if self.scenario=='no_lag' else lag[min(age-1,len(lag)-1)]
-            if (self.scenario=='outage' and 70<=r['day']<=74 and day<83 and
-                    rng(self.seed,'outage',cid=r['creative_id']).random()<.35):
-                fraction *= .1
+            if (self.scenario=='outage' and self.config['outage_start_day']<=r['day']<=self.config['outage_end_day']
+                    and day<self.config['outage_repair_day'] and
+                    rng(self.seed,'outage',cid=r['creative_id']).random()<self.config['outage_probability']):
+                fraction *= self.config['outage_fraction']
             row = dict(r)
             row['revenue'] = round(r['revenue']*fraction,2)
             row['purchases'] = round(r['purchases']*fraction)

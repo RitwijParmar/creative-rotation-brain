@@ -45,6 +45,9 @@ def calibrate():
         'new_creative_log_sigma':min(.8,max(.15,residual_sigma)),
         'existing_creative_log_sigma':.15, 'daily_log_sigma':.15,'aov_log_sigma':.20,
         'capacity_log_sigma':.08, 'flat_roas':1.5,
+        'historical_revision_days':7, 'skill_reversal_day':75,
+        'outage_start_day':70, 'outage_end_day':74, 'outage_repair_day':83,
+        'outage_probability':.35, 'outage_fraction':.1, 'unlimited_capacity':1e9,
         'long_lag_fractions':[.15,.2,.3,.4,.5,.6,.7,.75,.8,.85,.9,.92,.94,.96,.98,1],
         'notes':[
             'Observational fit, not identification: budgets and launch timing were selected by a buyer.',

@@ -8,7 +8,7 @@ from collections import defaultdict
 
 class Policy:
     def __init__(self, creatives: list[dict], daily_budget: float, seed: int,
-                 *, use_format: bool = True, delay_mode: str = 'mature'):
+                 *, use_format: bool = False, delay_mode: str = 'correct'):
         self.meta = {c['creative_id']: dict(c) for c in creatives
                      if isinstance(c, dict) and isinstance(c.get('creative_id'), str)}
         self.ids = sorted(self.meta)
@@ -62,8 +62,8 @@ class Policy:
         by = defaultdict(list)
         for row in rows:
             by[row['creative_id']].append(row)
-        # Exact historical reporting curves are unidentified. The default waits
-        # seven complete days; correction is an explicit evaluation ablation.
+        # Exact reporting curves are unidentified. Default correction is coarse;
+        # mature-only learning remains an explicit robustness comparison.
         eligible = [r for r in rows if day-28 <= r['day'] < day and
                     (self.delay_mode == 'correct' or day-r['day'] >= 8)]
         lag = (1.0, .4, .6, .8, .85, .9, .96, .98)
@@ -116,7 +116,8 @@ class Policy:
                 caps[cid] = cap
                 info[cid] = {'score': rate, 'prior': prior, 'weighted_spend': spend,
                              'cap': cap, 'reason': 'cold trial' if trial else
-                             ('awaiting mature outcomes' if immature else 'shrunk mature return')}
+                             ('awaiting mature outcomes' if immature else
+                              ('shrunk delay-corrected return' if self.delay_mode=='correct' else 'shrunk mature return'))}
             if sum(caps.values()) < budget:
                 for cid in mature_ids:
                     caps[cid] = hard_cap

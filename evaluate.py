@@ -22,9 +22,9 @@ def interval(values, samples=2000):
 def run(config, cs, seed, scenario, name):
     world = World(config,cs,seed,scenario)
     factories = {'B1':Uniform,'B2':WindowedGreedy,'Ours':Policy,
-        'NoFormat':lambda *a:Policy(*a,use_format=False,delay_mode='mature'),
-        'Corrected':lambda *a:Policy(*a,use_format=True,delay_mode='correct'),
-        'CorrectedNoFormat':lambda *a:Policy(*a,use_format=False,delay_mode='correct')}
+        'MatureNoFormat':lambda *a:Policy(*a,use_format=False,delay_mode='mature'),
+        'CorrectedFormat':lambda *a:Policy(*a,use_format=True,delay_mode='correct'),
+        'MatureFormat':lambda *a:Policy(*a,use_format=True,delay_mode='mature')}
     policy = factories[name](cs,2000,seed) if name!='Clairvoyant' else None
     final, totals = [], {k:0.0 for k in ('revenue','spend','impressions','clicks','purchases','expected_revenue')}
     for day in range(61,91):
@@ -52,7 +52,7 @@ def summarize(records, names):
     expected_headroom = st.mean(r['Clairvoyant']['expected_revenue']-r['B1']['expected_revenue'] for r in records)
     out['headroom_fraction'] = numerator/denominator if denominator>1 and expected_headroom>1 else None
     out['clairvoyant_minus_B1'] = denominator
-    for name in ('NoFormat','Corrected','CorrectedNoFormat'):
+    for name in ('MatureNoFormat','CorrectedFormat','MatureFormat'):
         if name in names:
             diffs = [r[name]['revenue']-r['Ours']['revenue'] for r in records]
             out[name+'_minus_Ours'] = {'mean_difference':st.mean(diffs),'paired_95_interval':interval(diffs)}
@@ -78,7 +78,7 @@ def main():
         scenarios = args.scenarios
     names = ['B1','B2','Ours','Clairvoyant']
     if args.suite!='headline':
-        names += ['NoFormat','Corrected','CorrectedNoFormat']
+        names += ['MatureNoFormat','CorrectedFormat','MatureFormat']
     out = {'suite':args.suite,'seeds':seeds,'bootstrap_samples':2000,
         'interval_unit':'paired complete 30-day run; conditional on simulator',
         'sha256':{p:hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in
