@@ -1,0 +1,23 @@
+{
+  "base_config": "sim_config.json",
+  "bootstrap_samples": 2000,
+  "calendar_fatigue_multiplier": 0.0,
+  "daily_retention": 0.95,
+  "initial_wear": 0.0,
+  "notes": [
+    "Assumed falsification world, not fitted/identified from buyer-selected historical budgets.",
+    "Additional wear starts at zero on day61; historical wear is already implicit in fitted recent skill.",
+    "Wear_next = retention*wear + 0.4*delivered_spend/1000; resting recovers5percent perday.",
+    "Replace future exogenous calendar decay with spend-driven wear, not double-count both.",
+    "TruthMyopic greedily maximizes current-day expected revenue only; not a horizon optimum.",
+    "Expected upper bound removes action wear; no actual clairvoyant horizon optimum is computed."
+  ],
+  "schema_version": 1,
+  "seed_count": 40,
+  "start_seed": 3000,
+  "upper_bound_relaxation": {
+    "initial_wear": 0.0,
+    "wear_per_1000_delivered": 0.0
+  },
+  "wear_per_1000_delivered": 0.4
+}
